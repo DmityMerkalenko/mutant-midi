@@ -1,0 +1,48 @@
+name: Build MUTANT MIDI Windows
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure CMake
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+      - name: Build and test MIDI engine
+        run: |
+          cmake --build build --config Release --target MutantTests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir build -C Release --output-on-failure
+      - name: Build Windows VST3 and standalone
+        run: cmake --build build --config Release --target MutantMIDI_VST3 MutantMIDI_Standalone --parallel 2
+      - name: Package standalone app
+        shell: pwsh
+        run: |
+          $app = Get-Item 'build/MutantMIDI_artefacts/Release/Standalone/MUTANT MIDI.exe' -ErrorAction Stop
+          Compress-Archive -Path $app.FullName -DestinationPath MUTANT-Standalone.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MUTANT-Standalone-Windows-x64
+          path: MUTANT-Standalone.zip
+          if-no-files-found: error
+      - name: Validate VST3 with pluginval
+        uses: Tracktion/pluginval/validate@v2
+        with:
+          plugins: build/MutantMIDI_artefacts/Release/VST3/MUTANT MIDI.vst3
+          strictness-level: 5
+      - name: Package verified VST3 bundle
+        shell: pwsh
+        run: |
+          $plugin = Get-Item 'build/MutantMIDI_artefacts/Release/VST3/MUTANT MIDI.vst3' -ErrorAction Stop
+          $binary = Join-Path $plugin.FullName 'Contents/x86_64-win/MUTANT MIDI.vst3'
+          if (!(Test-Path $binary -PathType Leaf)) { throw 'VST3 binary missing from bundle' }
+          Compress-Archive -Path $plugin.FullName -DestinationPath MUTANT-VST3.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MUTANT-VST3-Windows-x64
+          path: MUTANT-VST3.zip
+          if-no-files-found: error
