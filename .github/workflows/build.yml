@@ -30,10 +30,16 @@ jobs:
           path: MUTANT-Standalone.zip
           if-no-files-found: error
       - name: Validate VST3 with pluginval
-        uses: Tracktion/pluginval/validate@v2
-        with:
-          plugins: build/MutantMIDI_artefacts/Release/VST3/MUTANT MIDI.vst3
-          strictness-level: 5
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest -Uri 'https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip' -OutFile pluginval.zip
+          Expand-Archive -Path pluginval.zip -DestinationPath pluginval -Force
+          $validator = Get-ChildItem pluginval -Recurse -Filter pluginval.exe | Select-Object -First 1
+          if (!$validator) { throw 'pluginval.exe not found' }
+          $plugin = Get-Item 'build/MutantMIDI_artefacts/Release/VST3/MUTANT MIDI.vst3' -ErrorAction Stop
+          & $validator.FullName --strictness-level 5 --validate $plugin.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package verified VST3 bundle
         shell: pwsh
         run: |
